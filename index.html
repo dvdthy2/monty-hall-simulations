@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Monty Hall Power Card Simulation</title>
+  <style>
+    :root { font-family: Arial, Helvetica, sans-serif; color: #172033; background: #f5f7fb; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    .wrap { max-width: 1000px; margin: 0 auto; padding: 36px 18px 60px; }
+    .hero, .card { background: white; border-radius: 16px; padding: 24px; margin-bottom: 18px; box-shadow: 0 4px 20px rgba(0,0,0,.06); }
+    h1 { margin-top: 0; font-size: 34px; }
+    h2 { margin-top: 0; }
+    p { line-height: 1.55; }
+    .controls { display: grid; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: 16px; }
+    label { display: block; font-weight: 700; margin-bottom: 7px; }
+    input, select, button { width: 100%; padding: 11px; border-radius: 9px; border: 1px solid #ccd2dc; font-size: 16px; }
+    button { border: 0; cursor: pointer; font-weight: 700; background: #172033; color: white; }
+    .results { display: grid; grid-template-columns: repeat(auto-fit,minmax(180px,1fr)); gap: 12px; margin-top: 18px; }
+    .metric { background: #f5f7fb; padding: 15px; border-radius: 12px; }
+    .metric strong { display: block; font-size: 24px; margin-top: 5px; }
+    canvas { width: 100%; height: 360px; border: 1px solid #e1e5ec; border-radius: 10px; background: white; }
+    table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+    th, td { padding: 9px; border-bottom: 1px solid #e5e8ee; text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    .note { font-size: 14px; color: #596275; }
+    code { background: #f0f2f6; padding: 2px 5px; border-radius: 5px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <section class="hero">
+    <h1>Monty Hall Power Card Simulation</h1>
+    <p>
+      This interactive Monte Carlo simulation studies a simplified one-player version
+      of the Power Card Monty Hall game. The baseline model uses 20 doors, one prize,
+      and a host who knows the prize location and reveals goats until two doors remain.
+    </p>
+    <p class="note">
+      Research model: when Shuffle occurs, the prize is completely randomized between
+      the two remaining doors. The probability of Shuffle is represented by p.
+    </p>
+  </section>
+
+  <section class="card">
+    <h2>Run an experiment</h2>
+    <div class="controls">
+      <div>
+        <label for="doors">Number of doors</label>
+        <input id="doors" type="number" min="3" max="100" value="20">
+      </div>
+      <div>
+        <label for="trials">Number of simulated games</label>
+        <input id="trials" type="number" min="100" max="1000000" step="1000" value="100000">
+      </div>
+      <div>
+        <label for="shuffle">Shuffle probability p</label>
+        <input id="shuffle" type="number" min="0" max="1" step="0.1" value="0.5">
+      </div>
+      <div>
+        <label for="mode">Experiment</label>
+        <select id="mode">
+          <option value="shuffle">Stay vs. Switch with Shuffle</option>
+          <option value="baseline">Baseline Stay vs. Switch</option>
+          <option value="peek">Peek Card</option>
+        </select>
+      </div>
+    </div>
+    <div style="margin-top:16px">
+      <button id="run">Run Simulation</button>
+    </div>
+
+    <div class="results">
+      <div class="metric">Stay win rate<strong id="stayResult">—</strong></div>
+      <div class="metric">Switch win rate<strong id="switchResult">—</strong></div>
+      <div class="metric">Theoretical switch<strong id="theoryResult">—</strong></div>
+      <div class="metric">Peek win rate<strong id="peekResult">—</strong></div>
+    </div>
+    <p id="message" class="note"></p>
+  </section>
+
+  <section class="card">
+    <h2>Shuffle probability experiment</h2>
+    <p>
+      This experiment runs the simulation from p = 0 to p = 1 and compares the
+      simulated switching probability with the theoretical prediction.
+    </p>
+    <button id="sweep">Run Full Shuffle Sweep</button>
+    <div style="margin-top:18px"><canvas id="chart" width="900" height="360"></canvas></div>
+    <div id="tableWrap"></div>
+  </section>
+
+  <section class="card">
+    <h2>Mathematical model</h2>
+    <p>For n doors, ordinary switching wins with probability (n − 1) / n.</p>
+    <p>
+      If a complete shuffle occurs with probability p, switching wins with:
+    </p>
+    <p><strong>P(switch win) = (1 − p)((n − 1) / n) + p(1 / 2)</strong></p>
+    <p>
+      For 20 doors this becomes:
+      <strong>P(switch win) = 0.95 − 0.45p</strong>.
+    </p>
+  </section>
+</div>
+
+<script>
+function randomInt(n) {
+  return Math.floor(Math.random() * n);
+}
+
+function oneGame(n, shuffleP) {
+  let prize = randomInt(n);
+  const initial = randomInt(n);
+
+  let other;
+  if (initial !== prize) {
+    other = prize;
+  } else {
+    do { other = randomInt(n); } while (other === initial);
+  }
+
+  if (Math.random() < shuffleP) {
+    prize = Math.random() < 0.5 ? initial : other;
+  }
+
+  return {
+    stayWin: initial === prize,
+    switchWin: other === prize,
+    peekWin: true
+  };
+}
+
+function theoreticalSwitch(n, p) {
+  return (1 - p) * ((n - 1) / n) + p * 0.5;
+}
+
+function simulate(n, trials, p) {
+  let stay = 0, sw = 0, peek = 0;
+  for (let i = 0; i < trials; i++) {
+    const r = oneGame(n, p);
+    if (r.stayWin) stay++;
+    if (r.switchWin) sw++;
+    if (r.peekWin) peek++;
+  }
+  return { stay: stay/trials, sw: sw/trials, peek: peek/trials };
+}
+
+function pct(x) {
+  return (100*x).toFixed(3) + "%";
+}
+
+document.getElementById("run").addEventListener("click", () => {
+  const n = Math.max(3, Number(document.getElementById("doors").value));
+  const trials = Math.max(100, Number(document.getElementById("trials").value));
+  const mode = document.getElementById("mode").value;
+  let p = Number(document.getElementById("shuffle").value);
+  p = Math.max(0, Math.min(1, p));
+
+  if (mode === "baseline") p = 0;
+
+  const r = simulate(n, trials, p);
+  document.getElementById("stayResult").textContent = pct(r.stay);
+  document.getElementById("switchResult").textContent = pct(r.sw);
+  document.getElementById("theoryResult").textContent = pct(theoreticalSwitch(n, p));
+
+  if (mode === "peek") {
+    document.getElementById("peekResult").textContent = pct(r.peek);
+    document.getElementById("message").textContent =
+      "Under the current rule, Peek is used after only two doors remain, so it gives perfect information. This rule should be confirmed before treating Peek as a final research result.";
+  } else {
+    document.getElementById("peekResult").textContent = "Not tested";
+    document.getElementById("message").textContent =
+      `Completed ${trials.toLocaleString()} simulated games.`;
+  }
+});
+
+function drawChart(rows) {
+  const canvas = document.getElementById("chart");
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+
+  const left=70, right=25, top=25, bottom=55;
+  const cw=W-left-right, ch=H-top-bottom;
+
+  ctx.strokeStyle="#9aa3b2";
+  ctx.lineWidth=1;
+  ctx.beginPath();
+  ctx.moveTo(left, top);
+  ctx.lineTo(left, H-bottom);
+  ctx.lineTo(W-right, H-bottom);
+  ctx.stroke();
+
+  ctx.fillStyle="#172033";
+  ctx.font="14px Arial";
+  ctx.fillText("Win probability", 8, 18);
+  ctx.fillText("Shuffle probability p", W/2-65, H-15);
+
+  for (let i=0;i<=10;i++) {
+    const x=left+cw*(i/10);
+    ctx.fillText((i/10).toFixed(1), x-8, H-bottom+22);
+  }
+  for (let j=0;j<=5;j++) {
+    const value=0.5+j*0.1;
+    const y=top+ch*(1-(value-0.5)/0.5);
+    ctx.fillText((value*100).toFixed(0)+"%", 30, y+4);
+  }
+
+  function line(key, stroke) {
+    ctx.strokeStyle=stroke;
+    ctx.lineWidth=3;
+    ctx.beginPath();
+    rows.forEach((r,i) => {
+      const x=left+cw*r.p;
+      const y=top+ch*(1-(r[key]-0.5)/0.5);
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+  }
+
+  line("theory", "#34495e");
+  line("simulation", "#7f8c8d");
+
+  ctx.fillStyle="#34495e";
+  ctx.fillText("Theory", W-160, 28);
+  ctx.fillStyle="#7f8c8d";
+  ctx.fillText("Simulation", W-95, 28);
+}
+
+document.getElementById("sweep").addEventListener("click", () => {
+  const n = Math.max(3, Number(document.getElementById("doors").value));
+  const trials = Math.max(100, Number(document.getElementById("trials").value));
+  const rows = [];
+
+  for (let i=0;i<=10;i++) {
+    const p=i/10;
+    const r=simulate(n,trials,p);
+    rows.push({
+      p,
+      simulation:r.sw,
+      theory:theoreticalSwitch(n,p)
+    });
+  }
+
+  drawChart(rows);
+
+  let html="<table><thead><tr><th>p</th><th>Simulated switch</th><th>Theoretical switch</th><th>Difference</th></tr></thead><tbody>";
+  for (const r of rows) {
+    html += `<tr><td>${r.p.toFixed(1)}</td><td>${pct(r.simulation)}</td><td>${pct(r.theory)}</td><td>${(100*Math.abs(r.simulation-r.theory)).toFixed(3)} percentage points</td></tr>`;
+  }
+  html += "</tbody></table>";
+  document.getElementById("tableWrap").innerHTML=html;
+});
+</script>
+</body>
+</html>
